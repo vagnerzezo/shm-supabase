@@ -2,10 +2,13 @@
 // test-reset): zera o banco, enche com o volume do cenário e mede cada ação
 // (tempo e bytes recebidos do banco) e um pico de 20 pessoas ao mesmo tempo.
 //
-// Uso: pnpm exec tsx --env-file=.env.test scripts/carga.ts [dias...]
-//      (padrão: 90 365). No fim, zera o banco de novo.
+// Uso: pnpm exec tsx --env-file=.env.test scripts/carga.ts [--barbeiros=1|2] [dias...]
+//      (padrão: 1 barbeiro; 90 365 dias). No fim, zera o banco de novo.
 //
-// Cenário por dia: 17 reservas, 120 mensagens, 2 clientes novos, 20 avisos.
+// Cenário por dia, com 2 barbeiros: 17 reservas, 120 mensagens, 2 clientes
+// novos, 20 avisos, 500 acessos. Com 1 barbeiro (só o Heitor; o Jimmy, os
+// serviços e a conta dele saem do catálogo): 9 reservas, 60 mensagens,
+// 1 cliente novo, 10 avisos, 250 acessos.
 
 import { sql } from "drizzle-orm";
 import type { Pool } from "pg";
@@ -47,18 +50,36 @@ pool.on("remove", (client) => {
 });
 const bytesRead = () => closedBytes + [...sockets].reduce((sum, s) => sum + s.bytesRead, 0);
 
+const BARBERS = Number(process.argv.find((a) => a.startsWith("--barbeiros="))?.split("=")[1] ?? 1);
+if (BARBERS !== 1 && BARBERS !== 2) throw new Error("--barbeiros só aceita 1 ou 2.");
+/** Cenário por dia. */
+const SCENARIO =
+  BARBERS === 2
+    ? { messages: 120, newCustomers: 2, notices: 20, customerVisits: 400, staffVisits: 100 }
+    : { messages: 60, newCustomers: 1, notices: 10, customerVisits: 200, staffVisits: 50 };
+
 const today = nowInStudio().date;
 /** De hora em hora (os serviços de 45 min não se sobrepõem). */
 const HOURS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00"];
-/** 17 por dia: os 9 horários do Jimmy e 8 do Heitor. */
-const DAY_SLOTS = [...HOURS.map((time) => ({ time, serviceId: "corte-jimmy" })), ...HOURS.slice(0, 8).map((time) => ({ time, serviceId: "corte-heitor" }))];
+/** 2 barbeiros: 17 por dia, os 9 horários do Jimmy e 8 do Heitor. 1 barbeiro: os 9 do Heitor. */
+const DAY_SLOTS =
+  BARBERS === 2
+    ? [...HOURS.map((time) => ({ time, serviceId: "corte-jimmy" })), ...HOURS.slice(0, 8).map((time) => ({ time, serviceId: "corte-heitor" }))]
+    : HOURS.map((time) => ({ time, serviceId: "corte-heitor" }));
+/** Agendamentos medidos: com 1 barbeiro, só as tardes do Heitor ficam livres no futuro. */
+const FREE_HOURS = BARBERS === 2 ? HOURS : HOURS.slice(4);
 
 /** Enche o banco com `days` dias de movimento até hoje, e a agenda dos próximos 30 dias meio cheia. */
 async function seed(days: number) {
   await resetTestDb();
+  if (BARBERS === 1) {
+    await orm.delete(t.services).where(sql`professional_id = 'jimmy'`);
+    await orm.delete(t.professionals).where(sql`id = 'jimmy'`);
+    await orm.delete(t.users).where(sql`id = ${USERS.jimmy.id}`);
+  }
   const customers: string[] = [];
   const users: (typeof t.users.$inferInsert)[] = [];
-  for (let i = 0; i < Math.max(30, days * 2); i++) {
+  for (let i = 0; i < Math.max(30, days * SCENARIO.newCustomers); i++) {
     const id = `carga-c${i}`;
     customers.push(id);
     users.push({ id, name: `Cliente ${i}`, phone: `5190${String(i).padStart(7, "0")}`, email: `c${i}@carga.test`, passwordHash: "x", createdAt: new Date(Date.now() - (i / 2) * 86_400_000) });
@@ -71,8 +92,9 @@ async function seed(days: number) {
   let n = 0;
   for (let d = -days; d <= 30; d++) {
     const date = addDays(today, d);
-    // Futuro: só o Jimmy, para a agenda do Heitor ficar livre para os agendamentos medidos.
-    const slots = d > 0 ? DAY_SLOTS.filter((x) => x.serviceId === "corte-jimmy") : DAY_SLOTS;
+    // Futuro: 2 barbeiros, só o Jimmy; 1 barbeiro, só as manhãs do Heitor. O resto
+    // da agenda do Heitor fica livre para os agendamentos medidos.
+    const slots = d <= 0 ? DAY_SLOTS : BARBERS === 2 ? DAY_SLOTS.filter((x) => x.serviceId === "corte-jimmy") : DAY_SLOTS.filter((x) => !FREE_HOURS.includes(x.time));
     for (const { time, serviceId } of slots) {
       const service = DEFAULT_SERVICES.find((s) => s.id === serviceId)!;
       reservations.push({
@@ -89,7 +111,7 @@ async function seed(days: number) {
     }
     if (d > 0) continue;
     const at = new Date(`${date}T12:00:00-03:00`).getTime();
-    for (let m = 0; m < 120; m++) {
+    for (let m = 0; m < SCENARIO.messages; m++) {
       const customerId = customers[(d * 20 + Math.floor(m / 6) + 100000) % customers.length];
       messages.push({
         id: `carga-m${d}-${m}`,
@@ -102,8 +124,8 @@ async function seed(days: number) {
       });
     }
     if (d > -31) {
-      for (let k = 0; k < 20; k++) {
-        notices.push({ id: `carga-n${d}-${k}`, kind: "reserva_marcada", at: new Date(at + k * 1000), text: `Aviso ${k}`, professionalId: k % 2 ? "heitor" : "jimmy" });
+      for (let k = 0; k < SCENARIO.notices; k++) {
+        notices.push({ id: `carga-n${d}-${k}`, kind: "reserva_marcada", at: new Date(at + k * 1000), text: `Aviso ${k}`, professionalId: BARBERS === 1 || k % 2 ? "heitor" : "jimmy" });
       }
     }
   }
@@ -138,7 +160,7 @@ async function run(days: number) {
   const free = () => {
     // A agenda do Heitor ficou livre nos próximos dias.
     const k = slot++;
-    return { date: addDays(today, 2 + Math.floor(k / HOURS.length)), time: HOURS[k % HOURS.length] };
+    return { date: addDays(today, 2 + Math.floor(k / FREE_HOURS.length)), time: FREE_HOURS[k % FREE_HOURS.length] };
   };
 
   const single: Record<string, Measure> = {
@@ -203,25 +225,25 @@ async function run(days: number) {
   );
   const errors = peak.filter((p) => !p.ok).map((p) => p.error);
 
-  // Tráfego estimado por mês com o movimento do cenário (por dia):
-  // 500 acessos: 400 de clientes (contador + horários livres ou reservas) e 100 da
-  // equipe (moldura do painel + agenda ou conversas),
-  // 17 agendamentos (+ e-mail), 120 mensagens (+ 120 marcações de lida),
-  // 68 rodadas do lembrete e 17 e-mails de lembrete.
+  // Tráfego estimado por mês com o movimento do cenário (por dia): acessos de
+  // clientes (contador + horários livres ou reservas) e da equipe (moldura do
+  // painel + agenda ou conversas), os agendamentos do dia (+ e-mail de
+  // confirmação e de lembrete), as mensagens (+ marcações de lida) e
+  // 68 rodadas do lembrete.
   const kb = (k: string) => single[k].kb;
   const perDay =
-    400 * (kb("Moldura do cliente (contador)") + (kb("Horários livres") + kb("Reservas do cliente")) / 2) +
-    100 * (kb("Moldura do painel (sino)") + (kb("Agenda da semana") + kb("Conversas (admin)")) / 2) +
-    17 * (kb("Agendar") + kb("E-mail de confirmação (leitura)") * 2) +
-    120 * (kb("Mandar mensagem") + kb("Marcar conversa lida")) +
+    SCENARIO.customerVisits * (kb("Moldura do cliente (contador)") + (kb("Horários livres") + kb("Reservas do cliente")) / 2) +
+    SCENARIO.staffVisits * (kb("Moldura do painel (sino)") + (kb("Agenda da semana") + kb("Conversas (admin)")) / 2) +
+    DAY_SLOTS.length * (kb("Agendar") + kb("E-mail de confirmação (leitura)") * 2) +
+    SCENARIO.messages * (kb("Mandar mensagem") + kb("Marcar conversa lida")) +
     68 * kb("Rodada do lembrete (ligado)");
   const gbPerMonth = Math.round((perDay * 30) / 1024 / 1024 * 100) / 100;
 
-  return { days, info: { ...info, customers: info.customers.length }, single, peak: byKind, peakKb, errors, gbPerMonth };
+  return { barbers: BARBERS, days, info: { ...info, customers: info.customers.length }, single, peak: byKind, peakKb, errors, gbPerMonth };
 }
 
 async function main() {
-  const volumes = process.argv.slice(2).map(Number).filter(Boolean);
+  const volumes = process.argv.slice(2).filter((a) => !a.startsWith("--")).map(Number).filter(Boolean);
   const results = [];
   for (const days of volumes.length ? volumes : [90, 365]) {
     console.error(`\n== ${days} dias ==`);
