@@ -1,11 +1,15 @@
 # Pendências — Studio Heitor Macks (SHM)
 
-**Atualizado em:** 2026-12-18.
+**Atualizado em:** 2026-12-21.
 **Estado atual:** site em produção em https://shm-eta.vercel.app (deploy automático a cada push na `main`; desde 2026-12-01 os ajustes passam antes pela branch `homolog`, ver "Branches" no `README.md`), banco no projeto Neon `shm` com as migrações até a `0013` (a `0013`, que apaga as colunas antigas `professional`, aplicada na produção, no `dev` e no banco de teste em 2026-12-17). Em 2026-11-27 o **redesign completo** (área do cliente + painel de admin e barbeiro, celular e computador) foi para a `main` e para a produção. Desenvolvimento no branch `dev` do Neon (ver "Banco do desenvolvimento" abaixo).
 
 Ordem: primeiro o que afeta a segurança da produção, depois o que melhora o produto.
 
-## Onde paramos (2026-12-18)
+## Onde paramos (2026-12-21)
+
+**Teste de carga com um barbeiro só (21/12, branch `test/carga-um-barbeiro`, junta na `homolog`):** o `scripts/carga.ts` ganhou `--barbeiros=1|2` (padrão 1). Cenário por dia: 9 agendamentos, 60 mensagens, 250 acessos. Com 1 ano de dados: tráfego estimado **0,22 GB/mês** (2 barbeiros: 0,73 GB), banco com 16 MB, pico de 20 pessoas **sem falhas**. Consumo real do Neon de 1 a 21/12: produção 91 h acordada, 24 h de processamento, 101 MB de tráfego. Atenção só às horas de processamento quando abrir ao público. Números em `RELATORIO_CAPACIDADE.md`, seção 10.
+
+## Onde paramos antes (2026-12-18)
 
 **Ajustes da auditoria de segurança feitos e publicados em 18/12/2026** (`main` em `e4e45b0`, com o ok do dono; deploy de produção Ready; `/`, `/agendamento` e `/login` com 200; GET anônimo em `/admin/marketing/historico` na produção só redireciona para `/login`). Foi junto o "lembrete abre a reserva" da madrugada de 18/12, que estava só na `homolog`. Relatório em `docs/security-audit/relatorio-auditoria-seguranca.pdf`, issues em `docs/security-audit/issues-github.md` (commitados em 18/12; as issues não foram abertas no GitHub, ficam no arquivo).
 
@@ -82,7 +86,7 @@ Ordem: primeiro o que afeta a segurança da produção, depois o que melhora o p
 - Moldura do painel: os 100 avisos e as 100 mensagens mais novos dos 30 dias, as não lidas e as reservas desta semana até hoje (era tudo de 30 dias + todas as contas).
 - `vercel.json`: funções em São Paulo (`"regions": ["gru1"]`).
 - Migração **`0012`** (só índices): conversa por data, não lidas, agenda do profissional, sessões. **A remoção das colunas antigas `professional` passa a ser a `0013`** (o `drizzle-kit generate` gera sozinha; conferido).
-- `scripts/carga.ts`: teste de carga, só no banco de teste (`pnpm exec tsx --env-file=.env.test scripts/carga.ts 90 365`).
+- `scripts/carga.ts`: teste de carga, só no banco de teste (`pnpm exec tsx --env-file=.env.test scripts/carga.ts [--barbeiros=1|2] 90 365`; padrão 1 barbeiro).
 
 **Clientes e Histórico paginados no banco (16/12, branch `perf/paginacao-admin`, junta na `homolog`):** o banco filtra, ordena, conta e devolve só as 25 linhas da página: 2,3 MB → ~20 KB com 1 ano (`listCustomers` em `customers.ts`, `queryHistory` em `history.ts`, SQL comum em `list-sql.ts`). Testes: 324/324. Publicado na `main` em 16/12 (`5720d64`).
 

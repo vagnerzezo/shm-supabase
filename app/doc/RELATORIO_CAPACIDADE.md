@@ -237,3 +237,50 @@ Pico na rodada de 17/12 (com Conversas paginada): mediana / pior de 4,9 / 5,9 s 
 **Horários livres mais leves (17/12 à noite, branch `perf/horarios-livres`):** o `getBookingBusy` lê só as 5 colunas que a conta usa (data, hora, serviço, profissional e se a reserva é do cliente), em linhas, em vez do JSON da reserva inteira com o nome de cada campo. Com 1 ano: **84,5 KB → 17,4 KB** por consulta (0,74 → 0,37 s daqui).
 
 **Tráfego estimado por mês, 1 ano de dados (17/12 à noite): 0,73 GB** (era 1,1 GB). **Meta de < 1 GB/mês cumprida.** O que mais pesa agora é a moldura do painel (~118 KB por tela da equipe). Pico: mediana / pior de 4,2 / 5,8 s nas consultas, 2,6 / 4,4 s nos agendamentos e 2,9 / 3,7 s nas mensagens, sem falhas (mesma leitura: distância até o banco de teste nos EUA).
+
+## 10. Um barbeiro só (2026-12-21)
+
+O estúdio passa a ter **um barbeiro**. O `scripts/carga.ts` ganhou a opção `--barbeiros=1|2` (padrão agora: 1). Com 1 barbeiro, o Jimmy, os serviços e a conta dele saem do catálogo, e o cenário por dia fica: **9 agendamentos** (a agenda cheia do Heitor, das 9h às 17h) com e-mail de confirmação e de lembrete, **60 mensagens** (e 60 marcações de lida), 1 cliente novo, 10 avisos, **250 acessos** (200 de clientes, 50 da equipe) e 68 rodadas do lembrete. Medido do mesmo jeito das seções 2 e 9 (banco de teste nos EUA, daqui do Brasil; os tempos são dominados por essa distância, os bytes não). O banco de teste foi zerado no fim.
+
+**Volume:** 3 meses = 939 reservas, 5.460 mensagens, 90 clientes (11 MB); 1 ano = 3.414 reservas, 21.960 mensagens, 365 clientes (16 MB).
+
+| O que o site faz | 3 meses | 1 ano |
+|---|---|---|
+| Login | 0,8 KB · 0,87 s | 0,8 KB · 1,2 s |
+| Moldura do cliente (contador do chat) | 0,1 KB · 0,15 s | 0,1 KB · 0,15 s |
+| Horários livres | 8,6 KB · 0,19 s | 8,6 KB · 0,19 s |
+| Reservas do cliente | 4,7 KB · 0,18 s | 4,1 KB · 0,17 s |
+| Agenda da semana | 26 KB · 0,19 s | 26 KB · 0,17 s |
+| Moldura do painel (sino) | 70 KB · 0,18 s | 72 KB · 0,19 s |
+| Conversas (admin / barbeiro) | 11 / 12 KB · 0,5 / 0,7 s | 11 / 12 KB · 0,6 / 0,7 s |
+| Abrir uma conversa | 16 KB · 0,18 s | 16 KB · 0,17 s |
+| Ficha do cliente | 5 KB · 0,17 s | 4,5 KB · 0,19 s |
+| Clientes (lista) / Histórico sem filtro | 18 / 20 KB · 0,7 s | 18 / 20 KB · 0,7 s |
+| Mandar mensagem | 6,5 KB · 0,86 s | 5,9 KB · 0,86 s |
+| Marcar conversa lida | 0,2 KB · 0,73 s | 0,2 KB · 0,72 s |
+| Agendar | 13 KB · 1,2 s | 35 KB · 1,2 s |
+| Agendar e cancelar | 25 KB · 2,5 s | 70 KB · 2,5 s |
+| E-mail de confirmação (leitura) | 2,4 KB · 0,2 s | 20 KB · 0,17 s |
+| Rodada do lembrete ligado | 13 KB · 1,1 s | 13 KB · 1,1 s |
+
+**Pico de 20 pessoas** (10 consultando, 5 agendando, 5 mandando mensagem), mediana / pior, **sem falhas**:
+
+| | Consulta | Agendamento | Mensagem |
+|---|---|---|---|
+| 3 meses | 3,7 / 3,9 s | 2,3 / 3,7 s | 3,0 / 3,1 s |
+| 1 ano | 4,6 / 6,6 s | 2,8 / 4,2 s | 3,3 / 3,8 s |
+
+Com um barbeiro, 20 pessoas ao mesmo tempo é bem mais que o esperado; serve de margem.
+
+**Tráfego estimado por mês: 0,21 GB com 3 meses e 0,22 GB com 1 ano** (dois barbeiros, 17/12: 0,73 GB). Cerca de 4% dos 5 GB grátis do Neon. O que mais pesa continua sendo a moldura do painel (~71 KB por tela da equipe).
+
+**Consumo real do Neon de 1 a 21/12** (CLI do Neon, projeto `shm`):
+
+| Branch | Tempo acordado | Processamento | Tráfego | Tamanho |
+|---|---|---|---|---|
+| produção | 91,1 h (~4,3 h/dia) | 24,0 h | 101 MB | 33 MB |
+| dev | 15,2 h | 4,1 h | 33 MB | 33 MB |
+
+Juntos: ~28 h das 100 h grátis de processamento, ~134 MB dos 5 GB de tráfego e ~66 MB de 1 GB de espaço, em 21 dias.
+
+**Conclusão:** com um barbeiro, o banco e o código aguentam com folga. Tráfego e espaço ficam muito abaixo do grátis. O ponto de atenção continua sendo as **horas de processamento**: com o site aberto ao público, o banco acorda a cada acesso e fica 5 min ligado depois do último; com 250 acessos espalhados no dia, ele pode ficar acordado boa parte do dia (até ~24 h × 0,25 unidade ≈ 6 h de processamento por dia, ~180 h no mês, acima das 100 h grátis). Conferir o consumo real nas primeiras semanas de movimento antes de decidir pelo Neon pago.
