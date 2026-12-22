@@ -1,7 +1,7 @@
 # Studio Heitor Macks (SHM)
 
 Agendamento online do estúdio: site para clientes, painel do admin, tela "Minha agenda" do barbeiro e a API v1 para o app.
-Next.js 16 (App Router), Postgres no Neon (Drizzle), e-mails pelo Resend. Gerenciador de pacotes: **pnpm**.
+Next.js 16 (App Router), Postgres no Supabase (Drizzle), e-mails pelo Resend. Gerenciador de pacotes: **pnpm**.
 
 ## Rodar
 
@@ -14,7 +14,7 @@ pnpm dev          # http://localhost:3000, banco do .env
 
 - Contrato: `app/doc/api/openapi.yaml` (OpenAPI 3.1). Base `/api/v1`, JSON, login por cookie (site) ou `Authorization: Bearer <token>` (app).
 - Erros sempre em `{ "error": { "code", "message", "fields"? } }`.
-- O banco de teste é o branch `teste` do Neon, configurado no `.env.test` (fora do git).
+- O banco de teste é um Postgres local no Docker (`pnpm test:db`, porta 54329), configurado no `.env.test` (fora do git). Na primeira vez, rode também `pnpm test:migrate`.
 
 ```bash
 pnpm test         # testes de domínio (node:test), uns 5 minutos
@@ -25,6 +25,13 @@ pnpm test:api     # zera e semeia o banco de teste e roda a coleção Postman co
 A coleção é gerada: a fonte é `tests/api/requests.mjs` e `tests/api/build-collection.mjs` grava `tests/api/shm-api-v1.postman_collection.json` (o `pnpm test:api` já faz isso).
 
 Migrações: `drizzle/`. Para o banco de teste, `pnpm test:migrate`; para o principal, `node node_modules/drizzle-kit/bin.cjs migrate` (usa o `.env`).
+
+## Banco (Supabase)
+
+- `DATABASE_URL`: painel do Supabase → Connect → **Transaction pooler** (porta 6543). As migrações usam o mesmo endereço e trocam sozinhas para a porta 5432 (sessão).
+- A conexão é sempre criptografada e confere o certificado do Supabase (`app/_lib/pg-config.ts`).
+- O login é do próprio app (tabelas `users` e `sessions`); o Supabase Auth não é usado.
+- Toda tabela tem RLS ligado e nenhuma política: a API pública do Supabase não lê nem grava nada. Tabela nova no `db-schema.ts` precisa de `.enableRLS()` (há um teste para isso).
 
 ## Documentação
 
@@ -48,7 +55,7 @@ Migrações: `drizzle/`. Para o banco de teste, `pnpm test:migrate`; para o prin
 
   Também dá para levar a `homolog` para a `main` por um Pull Request no GitHub (`homolog` → `main`), como no PR #1.
 - Depois de ir para a `main`, as duas devem ficar no mesmo commit. Para conferir: `git fetch && git diff origin/main origin/homolog` (vazio = iguais). Se um merge pelo GitHub criar um commit só na `main`, leve-o para a `homolog` com `git push origin origin/main:homolog`.
-- A homolog ainda **não tem site próprio funcionando**: a Vercel gera um deploy de preview a cada push nela, mas os previews não têm variáveis de ambiente, então as páginas que usam o banco dão erro. Por enquanto a conferência é local. Para ter a homolog online: branch `homolog` no Neon e variáveis de *Preview* na Vercel só para a branch `homolog` (`DATABASE_URL`, `APP_URL`, `CRON_SECRET`, chaves VAPID; sem a `RESEND_API_KEY` de produção, para nenhum cliente real receber e-mail de teste).
+- A homolog ainda **não tem site próprio funcionando**: a Vercel gera um deploy de preview a cada push nela, mas os previews não têm variáveis de ambiente, então as páginas que usam o banco dão erro. Por enquanto a conferência é local. Para ter a homolog online: um projeto Supabase só para ela e variáveis de *Preview* na Vercel só para a branch `homolog` (`DATABASE_URL`, `APP_URL`, `CRON_SECRET`, chaves VAPID; sem a `RESEND_API_KEY` de produção, para nenhum cliente real receber e-mail de teste).
 
 ## Produção (Vercel)
 

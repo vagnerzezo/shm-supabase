@@ -99,6 +99,13 @@
       "when": 1797547062780,
       "tag": "0013_remove_professional_antigo",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797958902602,
+      "tag": "0014_rls_supabase",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,14 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, date, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-// Tabelas do Postgres (Neon). Os nomes das propriedades são os mesmos dos
+// Tabelas do Postgres (Supabase). Os nomes das propriedades são os mesmos dos
 // tipos em `db.ts`, e as colunas ficam em snake_case (`casing` no drizzle.config).
 // `seq` guarda a ordem de inserção: as listas do sistema dependem dela
 // (ex.: ordem dos serviços no catálogo) e não fazem parte dos tipos.
+//
+// Toda tabela tem que terminar em `.enableRLS()`: o Supabase publica o schema
+// `public` numa API, e o RLS sem nenhuma política fecha esse acesso. O app não é
+// afetado, porque conecta como dono das tabelas.
 
 const seq = () => integer().generatedAlwaysAsIdentity();
 const ts = () => timestamp({ withTimezone: true, mode: "date" });
@@ -31,7 +35,7 @@ export const users = pgTable("users", {
   notificationsSeenAt: ts(),
   /** Avisos do sino lidos um a um depois de `notificationsSeenAt` (chaves "id|horário"). */
   notificationsRead: jsonb(),
-});
+}).enableRLS();
 
 const userRef = () => text().notNull().references(() => users.id, { onDelete: "cascade" });
 
@@ -45,7 +49,7 @@ export const sessions = pgTable(
   },
   // O login apaga as sessões vencidas do usuário.
   (t) => [index().on(t.userId)],
-);
+).enableRLS();
 
 export const passwordResets = pgTable("password_resets", {
   seq: seq(),
@@ -54,7 +58,7 @@ export const passwordResets = pgTable("password_resets", {
   createdAt: bigint({ mode: "number" }).notNull(),
   expiresAt: bigint({ mode: "number" }).notNull(),
   usedAt: bigint({ mode: "number" }),
-});
+}).enableRLS();
 
 export const services = pgTable("services", {
   seq: seq(),
@@ -65,7 +69,7 @@ export const services = pgTable("services", {
   durationMinutes: integer().notNull(),
   priceCents: integer().notNull(),
   active: boolean(),
-});
+}).enableRLS();
 
 /**
  * O `id` não muda ao renomear; as outras tabelas guardam o `id` em
@@ -78,7 +82,7 @@ export const professionals = pgTable("professionals", {
   name: text().notNull(),
   color: text().notNull(),
   removedAt: ts(),
-});
+}).enableRLS();
 
 export const reservations = pgTable(
   "reservations",
@@ -106,7 +110,7 @@ export const reservations = pgTable(
     // Agenda do profissional e conferência de horário ocupado.
     index("reservations_active_professional_date_index").on(t.professionalId, t.date).where(sql`cancelled_at is null`),
   ],
-);
+).enableRLS();
 
 export const messages = pgTable(
   "messages",
@@ -127,7 +131,7 @@ export const messages = pgTable(
     // Contadores de não lidas.
     index("messages_unread_customer_index").on(t.customerId).where(sql`read_at is null`),
   ],
-);
+).enableRLS();
 
 export const templates = pgTable("templates", {
   seq: seq(),
@@ -140,7 +144,7 @@ export const templates = pgTable("templates", {
   isDefault: boolean().notNull(),
   createdAt: ts().notNull(),
   updatedAt: ts().notNull(),
-});
+}).enableRLS();
 
 export const rules = pgTable("rules", {
   seq: seq(),
@@ -152,7 +156,7 @@ export const rules = pgTable("rules", {
   active: boolean().notNull(),
   activeSince: ts().notNull(),
   createdAt: ts().notNull(),
-});
+}).enableRLS();
 
 export const dispatches = pgTable(
   "dispatches",
@@ -178,7 +182,7 @@ export const dispatches = pgTable(
     updatedAt: ts().notNull(),
   },
   (t) => [index().on(t.customerId), index().on(t.status)],
-);
+).enableRLS();
 
 export const closures = pgTable("closures", {
   seq: seq(),
@@ -188,13 +192,13 @@ export const closures = pgTable("closures", {
   professionalId: text(),
   reason: text().notNull(),
   createdAt: ts().notNull(),
-});
+}).enableRLS();
 
 /** Configurações únicas: `schedule`, `marketing` e `studio`. */
 export const settings = pgTable("settings", {
   key: text().primaryKey(),
   value: jsonb().notNull(),
-});
+}).enableRLS();
 
 /** Erros de senha recentes, por e-mail, para limitar tentativas de login. */
 export const loginAttempts = pgTable(
@@ -205,7 +209,7 @@ export const loginAttempts = pgTable(
     at: bigint({ mode: "number" }).notNull(),
   },
   (t) => [index().on(t.email)],
-);
+).enableRLS();
 
 /** Cadastros recentes (criados ou com e-mail já em uso), por IP, para limitar contas em massa. */
 export const signupAttempts = pgTable(
@@ -216,7 +220,7 @@ export const signupAttempts = pgTable(
     at: bigint({ mode: "number" }).notNull(),
   },
   (t) => [index().on(t.ip)],
-);
+).enableRLS();
 
 /**
  * Avisos do sino (um por acontecimento). Quem recebe é calculado na leitura.
@@ -237,7 +241,7 @@ export const notifications = pgTable(
     text: text().notNull(),
   },
   (t) => [index().on(t.at)],
-);
+).enableRLS();
 
 /**
  * Aparelhos que ligaram os avisos no celular (Web Push). Cada inscrição
@@ -259,4 +263,4 @@ export const pushSubscriptions = pgTable(
     createdAt: ts().notNull(),
   },
   (t) => [index().on(t.userId)],
-);
+).enableRLS();

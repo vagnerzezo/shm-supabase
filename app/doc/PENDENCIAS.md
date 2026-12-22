@@ -7,6 +7,21 @@ Ordem: primeiro o que afeta a segurança da produção, depois o que melhora o p
 
 ## Onde paramos (2026-12-21)
 
+### Cópia no Supabase (2026-12-22, branch `feat/supabase`, só local)
+
+Esta pasta (`shm-supabase`) troca o Neon pelo Supabase. O login continua o do app; sem Supabase Auth nem Storage.
+
+- Conexão com TLS e certificado conferido (`app/_lib/pg-config.ts`); migração `0014` liga o RLS nas 16 tabelas.
+- As 15 migrações estão aplicadas no projeto Supabase, que está vazio (sem admin e sem catálogo). Conferido no banco real: cadastro, login, agendar, recusa de horário repetido, cancelar e sair; a API pública não lê nem grava.
+- Testes num Postgres local (`pnpm test:db`): 347/347 e 117 requisições da API.
+
+Falta:
+- Decidir a região: o projeto está em `us-east-1` e as funções em `gru1`; agendar levou 1,6 s (medido do Brasil). Trocar por um projeto em São Paulo é simples enquanto o banco está vazio.
+- Criar a conta de admin e o catálogo.
+- Repositório e projeto da Vercel próprios. O remote antigo virou `shm-original`, com o push desativado.
+- Preencher no `.env` o Resend e as chaves de notificação.
+- As imagens do marketing ainda são gravadas em disco, o que não funciona na Vercel.
+
 **Teste de carga com um barbeiro só (21/12, branch `test/carga-um-barbeiro`, junta na `homolog`):** o `scripts/carga.ts` ganhou `--barbeiros=1|2` (padrão 1). Cenário por dia: 9 agendamentos, 60 mensagens, 250 acessos. Com 1 ano de dados: tráfego estimado **0,22 GB/mês** (2 barbeiros: 0,73 GB), banco com 16 MB, pico de 20 pessoas **sem falhas**. Consumo real do Neon de 1 a 21/12: produção 91 h acordada, 24 h de processamento, 101 MB de tráfego. Atenção só às horas de processamento quando abrir ao público. Números em `RELATORIO_CAPACIDADE.md`, seção 10.
 
 ## Onde paramos antes (2026-12-18)

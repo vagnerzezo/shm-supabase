@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
 
-// Só no banco do desenvolvimento (DATABASE_URL do .env.local, branch "dev" do Neon). O .env é a
+// Só no banco do desenvolvimento (DATABASE_URL do .env.local, separado do principal). O .env é a
 // produção: sem o .env.local o script para, em vez de criar contas com senha conhecida lá.
 const local = fs.existsSync(".env.local") ? parseEnv(fs.readFileSync(".env.local", "utf8")) : {};
 if (!local.DATABASE_URL) {

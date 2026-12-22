@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
+import { databaseId } from "../app/_lib/pg-config";
 import { SCHEDULE, USERS } from "../tests/fixtures";
 
 /**
@@ -23,15 +24,6 @@ function databaseUrlIn(file: string): string | undefined {
   return line?.replace(/^\s*DATABASE_URL\s*=\s*/, "").trim().replace(/^(['"])(.*)\1$/, "$2") || undefined;
 }
 
-const hostOf = (url: string) => {
-  try {
-    // O endpoint do Neon com e sem "-pooler" é o mesmo banco.
-    return new URL(url).hostname.replace("-pooler.", ".");
-  } catch {
-    return url;
-  }
-};
-
 export function assertTestDatabase() {
   if (process.env.SHM_TEST_DB !== "1") {
     throw new Error("test-reset só roda com SHM_TEST_DB=1 (use o .env.test). Nada foi apagado.");
@@ -45,9 +37,9 @@ export function assertTestDatabase() {
   }
   // O .env.test apontando para o banco de verdade (o do .env) apagaria os dados reais.
   const main = databaseUrlIn(".env");
-  if (main && hostOf(main) === hostOf(expected)) {
+  if (main && databaseId(main) === databaseId(expected)) {
     throw new Error(
-      "O .env.test aponta para o mesmo banco do .env (o de verdade). Use um branch só para testes no Neon. Nada foi apagado.",
+      "O .env.test aponta para o mesmo banco do .env (o de verdade). Use o Postgres local (pnpm test:db). Nada foi apagado.",
     );
   }
 }

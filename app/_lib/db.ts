@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { DEFAULT_SCHEDULE } from "./availability";
 import type { SystemEmailTexts } from "./email-templates/texts";
 import * as t from "./db-schema";
+import { pgConfig } from "./pg-config";
 
 // Tipos do banco e acesso ao Postgres. Tabelas em `db-schema.ts`.
 
@@ -273,13 +274,13 @@ export type Db = {
 const DEFAULT_MARKETING: MarketingSettings = { email: { enabled: false }, mensagem: { enabled: false } };
 
 // ---------------------------------------------------------------------------
-// Armazenamento no Postgres (Neon). `readDb` monta o banco inteiro numa
+// Armazenamento no Postgres (Supabase). `readDb` monta o banco inteiro numa
 // consulta só; `updateDb` roda a mudança numa transação com trava e grava só
 // as linhas que mudaram. As telas e ações continuam usando o formato `Db`.
 
 const g = globalThis as unknown as { shmPool?: Pool };
 // Um pool por processo (o `next dev` recarrega módulos, então fica no globalThis).
-const pool = (g.shmPool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 5 }));
+const pool = (g.shmPool ??= new Pool({ ...pgConfig(process.env.DATABASE_URL), max: 5 }));
 let queries = 0;
 export const orm = drizzle(pool, { casing: "snake_case", logger: { logQuery: () => void queries++ } });
 /** Quantas consultas este processo já mandou ao banco (testes: medir que uma rotina não consulta à toa). */

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "tsx --env-file=.env.test --test --test-concurrency=1 tests/*.test.ts",
+    "test:db": "docker start shm-supabase-teste || docker run -d --name shm-supabase-teste -p 127.0.0.1:54329:5432 -e POSTGRES_PASSWORD=teste -e POSTGRES_DB=shm_teste postgres:17-alpine",
     "test:migrate": "node --env-file=.env.test node_modules/drizzle-kit/bin.cjs migrate",
     "test:reset": "tsx --env-file=.env.test scripts/test-reset.ts",
     "test:server": "sh scripts/test-server.sh",
